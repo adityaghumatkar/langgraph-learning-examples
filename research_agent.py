@@ -18,6 +18,7 @@ class State(TypedDict):
     approval_needed : bool
     expert_input : str
     transaction_status :  Literal["initial","success", "failure", "pending for expert input"]
+    final_output : str
 
 @traceable
 def researcher(state:State):
@@ -28,6 +29,10 @@ def researcher(state:State):
         state['analyses'] = res.content
         return state
     else:
+        if state['transaction_status'] == "success":
+            state['final_output'] = "Transaction was successful based on the expert's approval."
+        elif state['transaction_status'] == "failure":
+            state['final_output'] = "Transaction failed based on the expert's input."
         return state
 
 
@@ -46,7 +51,7 @@ def analyser(state:State):
                        """)
     res_json = json.loads(res.content)
     state['approval_needed'] = True
-    state['transaction_status'] = res_json['transaction_status']
+    state['transaction_status'] = "pending for expert input"
     return state
 
 @traceable
@@ -55,6 +60,7 @@ def human_assistance(state:State):
     # query = interrupt({"query": "Approve this transaction?"})
     human_response = input("Please provide your expert input on the analysis: ")
     state["expert_input"]=human_response
+    state["transaction_status"]= "success" if human_response.lower() == "approve" else "failure"
     return state
 
 def conditional_edges(state:State):
@@ -100,11 +106,11 @@ graph = graph_builder.compile(checkpointer=memory)
 
 if __name__ == "__main__":
     client = Client(api_url=os.getenv("LANGSMITH_ENDPOINT"),api_key=os.getenv("LANGSMITH_API_KEY"))
-    config = {"configurable": {"thread_id": "2"}}
+    config = {"configurable": {"thread_id": "3"}}
     message = {
         "input":"do a research on Nvidia stock and give me todays stock price, if you don't know, mock it and make a call whether we should buy it or not",
         "transaction_status": "initial"
         }
     res = graph.invoke(message, config=config)
-    print(res)
+    print(res["final_output"])
     # graph.stream(input, config=config,stream_mode="values")
